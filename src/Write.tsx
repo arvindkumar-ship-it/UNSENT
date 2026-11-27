@@ -1,0 +1,45 @@
+import {useEffect,useRef,useState} from 'react';import {useNavigate,useSearchParams,useLocation,Link} from 'react-router-dom';import {motion} from 'framer-motion';import {toPng} from 'html-to-image';
+import {DEPTS,MOODS,api,Envelope,Emblem,Wordmark,Seal,deptName,Nav} from './ui';
+export default function Write(){const [sp]=useSearchParams(),nav=useNavigate();
+ const [step,setStep]=useState(sp.get('d')?2:1),[dept,setDept]=useState(sp.get('d')||''),[title,setTitle]=useState(''),[to,setTo]=useState(''),[body,setBody]=useState(''),[mood,setMood]=useState(''),
+ [pub,setPub]=useState(false),[agree,setAgree]=useState(false),[busy,setBusy]=useState(false),[err,setErr]=useState(''),[done,setDone]=useState(false);const ta=useRef<HTMLTextAreaElement>(null);
+ const d=DEPTS.find(x=>x.slug===dept);const ok=body.trim().length>=20&&body.length<=3000;
+ useEffect(()=>{const f=(e:BeforeUnloadEvent)=>{if(body.trim()&&!done){e.preventDefault();e.returnValue=''}};addEventListener('beforeunload',f);return()=>removeEventListener('beforeunload',f)},[body,done]);
+ useEffect(()=>{if(ta.current){ta.current.style.height='auto';ta.current.style.height=Math.max(360,ta.current.scrollHeight)+'px'}},[body,step]);
+ async function submit(){if(busy)return;setBusy(true);setErr('');try{const r=await api('/api/letters',{method:'POST',body:JSON.stringify({department:dept,title,recipient:to,body,mood,publish:pub,agree:true})});setDone(true);setTimeout(()=>nav(`/receipt/${r.archiveId}`,{state:r,replace:true}),2600)}catch(e:any){setErr(e.message+' Your letter is still here — please try again.');setBusy(false)}}
+ if(done)return <div className="fixed inset-0 z-[70] bg-ivory grid place-items-center p-6"><div className="w-full"><Envelope sealed intro/><motion.p initial={{opacity:0}} animate={{opacity:1}} transition={{delay:1.4}} className="text-center h-serif italic text-3xl mt-8">Sealing your letter…</motion.p></div></div>;
+ return <main className="max-w-4xl mx-auto px-5 md:px-8 py-12">
+  <div className="flex items-center gap-3 lbl mb-10">{['Department','Words','Seal'].map((t,i)=><div key={t} className={`flex-1 border-t-2 pt-2 ${step>i?'border-wine text-wine':'border-ink/20 text-ink/40'}`}>0{i+1} {t}</div>)}</div>
+  {step===1&&<><h1 className="h-serif text-5xl md:text-6xl">Find your <em className="text-wine">department.</em></h1><div className="grid sm:grid-cols-2 gap-3 mt-8">{DEPTS.map(x=><button key={x.slug} onClick={()=>{setDept(x.slug);setStep(2)}} className={`text-left p-5 border transition hover:border-wine ${dept===x.slug?'border-wine bg-warm':'border-ink/20'}`}><span className="lbl text-wine">{x.n}</span><h3 className="h-serif italic text-3xl">{x.name}</h3><p className="text-sm text-ink/70 mt-1">{x.blurb}</p></button>)}</div></>}
+  {step===2&&d&&<><button onClick={()=>setStep(1)} className="lbl underline mb-4">← {d.name} · change</button>
+   <h1 className="h-serif text-4xl md:text-5xl italic">{d.prompt}</h1>
+   <div className="mt-8 bg-warm shadow-xl p-6 md:p-12 border border-oat"><div className="flex flex-col md:flex-row gap-6"><input className="inp flex-1" placeholder="Title (optional)" maxLength={120} value={title} onChange={e=>setTitle(e.target.value)}/><input className="inp flex-1" placeholder="To, (optional)" maxLength={80} value={to} onChange={e=>setTo(e.target.value)}/></div>
+    <textarea ref={ta} value={body} onChange={e=>setBody(e.target.value)} maxLength={3000} placeholder="Begin here…" className="lined w-full mt-8 bg-transparent outline-none resize-none font-serif text-2xl" style={{lineHeight:'36px'}}/>
+    <div className="flex justify-between lbl mt-4"><span className="font-hand normal-case tracking-normal text-xl text-wine">Take your time. There's no perfect way to say it.</span><span className={body.trim().length<20?'text-ink/50':'text-wine'}>{body.length} / 3000{body.trim().length<20&&' · min 20'}</span></div>
+    <p className="lbl mt-6">From: Anonymous</p><div className="flex flex-wrap gap-2 mt-3">{MOODS.map(m=><button key={m} onClick={()=>setMood(mood===m?'':m)} className={`px-3 py-1 text-sm border ${mood===m?'bg-wine text-ivory border-wine':'border-ink/30 hover:border-wine'}`}>{m}</button>)}</div></div>
+   <button disabled={!ok} onClick={()=>setStep(3)} className="btn mt-8">Continue</button></>}
+  {step===3&&<><button onClick={()=>setStep(2)} className="lbl underline mb-4">← Back to letter</button><h1 className="h-serif text-5xl">Seal your <em className="text-wine">letter.</em></h1>
+   <div className="grid sm:grid-cols-2 gap-3 mt-8">{[[false,'Keep my letter unpublished','Only authorised administrators can read it. It will never be shared publicly.'],[true,'Allow anonymous publication','It may be reviewed and, if selected, published in the archive with no name.']].map(([v,t,s]:any)=><button key={t} onClick={()=>setPub(v)} className={`text-left p-5 border ${pub===v?'border-wine bg-warm':'border-ink/20'}`}><h3 className="h-serif italic text-2xl">{t}</h3><p className="text-sm text-ink/70 mt-1">{s}</p></button>)}</div>
+   <p className="text-sm text-ink/70 mt-4">Please avoid real names, addresses, phone numbers or details that could identify you or someone else.</p>
+   <label className="flex gap-3 mt-6 text-sm items-start"><input type="checkbox" checked={agree} onChange={e=>setAgree(e.target.checked)} className="mt-1 accent-[#581D2B]"/>I understand that administrators can read all submissions, and that nothing is published without my permission and review.</label>
+   {err&&<p role="alert" className="mt-4 text-wine">{err}</p>}
+   <button disabled={!agree||busy||!ok} onClick={submit} className="btn mt-8">{busy?'Sealing…':err?'Retry — seal my letter':'Seal my letter'}</button></>}
+ </main>}
+export function Receipt(){const {state}=useLocation() as any,nav=useNavigate(),ref=useRef<HTMLDivElement>(null);const [copied,setCopied]=useState(false);
+ useEffect(()=>{if(!state)nav('/',{replace:true})},[]);if(!state)return null;
+ const date=new Date(state.createdAt).toLocaleDateString('en-GB',{day:'2-digit',month:'long',year:'numeric'});
+ const dl=async()=>{const u=await toPng(ref.current!,{pixelRatio:1,width:1080,height:1920,cacheBust:true});const a=document.createElement('a');a.href=u;a.download=`${state.archiveId}.png`;a.click()};
+ const row=(k:string,v:string)=><div style={{display:'flex',justifyContent:'space-between',borderBottom:'1px solid #B5A89A',padding:'26px 0',fontFamily:'IBM Plex Mono',fontSize:30}}><span style={{opacity:.6}}>{k}</span><span>{v}</span></div>;
+ return <><Nav/><main className="max-w-5xl mx-auto px-5 py-14 grid md:grid-cols-2 gap-12 items-start">
+  <div><h1 className="h-serif text-5xl md:text-6xl">Some things are <em className="text-wine">lighter when written.</em></h1><p className="mt-5 text-lg text-ink/75">Your letter has found somewhere to belong.</p>
+   <div className="flex flex-wrap gap-3 mt-8"><button className="btn" onClick={dl}>Download receipt</button><button className="btn btn2" onClick={()=>{navigator.clipboard.writeText(state.archiveId);setCopied(true)}}>{copied?'Copied ✓':'Copy archive number'}</button><Link to="/write" className="btn btn2">Write another letter</Link><Link to="/" className="btn btn2">Return home</Link></div></div>
+  <div style={{width:324,height:576,overflow:'hidden'}} className="shadow-2xl mx-auto"><div style={{transform:'scale(.3)',transformOrigin:'top left',width:1080,height:1920}}>
+   <div ref={ref} style={{width:1080,height:1920,background:'#F7F3EB',color:'#242321',padding:90,position:'relative',boxSizing:'border-box'}}>
+    <div style={{border:'3px solid #581D2B',position:'absolute',inset:50}}/><div style={{border:'1px solid #581D2B',position:'absolute',inset:66}}/>
+    <div style={{textAlign:'center',marginTop:120}}><Wordmark size="text-[150px]"/><div style={{fontFamily:'IBM Plex Mono',letterSpacing:8,fontSize:26,marginTop:10}}>THE DEPARTMENT</div></div>
+    <div style={{display:'flex',justifyContent:'center',margin:'110px 0 80px'}}><Emblem s={380}/></div>
+    <div style={{fontFamily:'Cormorant Garamond',fontStyle:'italic',fontSize:84,textAlign:'center',color:'#581D2B',lineHeight:1}}>A letter was received.</div>
+    <div style={{marginTop:90}}><div style={{fontFamily:'IBM Plex Mono',fontSize:26,letterSpacing:6,opacity:.6}}>ARCHIVE NO.</div><div style={{fontFamily:'IBM Plex Mono',fontSize:70,color:'#581D2B',margin:'8px 0 30px'}}>{state.archiveId}</div>
+     {row('DEPARTMENT',deptName(state.department))}{row('DATE',date)}{row('SENDER','Anonymous')}{row('PUBLICATION',state.publish?'Permitted':'Unpublished')}</div>
+    <div style={{position:'absolute',bottom:150,left:0,right:0,textAlign:'center',fontFamily:'Caveat',fontSize:56,color:'#581D2B'}}>Not everything needs to be sent.</div>
+    <div style={{position:'absolute',bottom:100,left:0,right:0,textAlign:'center',fontFamily:'IBM Plex Mono',fontSize:22,letterSpacing:6}}>FOR EVERYTHING LEFT UNSAID</div></div></div></div></main></>}
